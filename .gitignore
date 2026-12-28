@@ -3,6 +3,5 @@ __pycache__/
 *.cpp
 *.so
 *.o
-great-docs/
 *.html
 uv.lock
