@@ -202,10 +202,17 @@ cdef class indices:
 
     def difference(self, *others) -> Self:
         """Return the difference of sets as a new set."""
-        result = np.asarray(self)
-        for other in sorted(others, key=operator.length_hint, reverse=True):
-            result = asindices(other).select(result, 0)
-        return type(self)(result)
+        result: indices = type(self)(self)
+        for other in others:
+            result.difference_update(other)
+        return result
+
+    def difference_update(self, other):
+        if hasattr(other, "__array__"):
+            self -= asindices(other)
+        else:
+            for key in other:
+                self.data.erase(<Py_ssize_t> key)
 
     def __ior__(self, other: indices):
         with nogil:
@@ -241,6 +248,8 @@ cdef class indices:
         return self
 
     def __xor__(self, other: indices):
+        if len(self) < len(other):
+            return type(self)(other).__ixor__(self)
         return type(self)(self).__ixor__(other)
 
     cdef ifilter(self, other: indices, count: size_t):
@@ -254,9 +263,10 @@ cdef class indices:
 
     cdef indices filter(self, other: indices, count: size_t):
         result: indices = type(self)()
+        size: size_t = max(0, len(self) - len(other))
         with nogil:
             if not count:
-                result.resize(max(0, self.data.size() - other.data.size()))
+                result.resize(size)
             for k in self.data:
                 if other.data.count(k) == count:
                     result.data.insert(k)
@@ -644,18 +654,34 @@ cdef class vector:
         return self
 
     def __xor__(self, other: vector):
+        if len(self) < len(other):
+            return type(self)(other).__ixor__(self)
         return type(self)(self).__ixor__(other)
 
     def difference(self, *others) -> Self:
         """Provisional set difference; return vector without keys."""
-        other: indices = indices().union(*others)
-        result: vector = type(self)()
-        with nogil:
-            result.resize(max(0, self.data.size() - other.data.size()))
-            for p in self.data:
-                if not other.data.count(p.first):
-                    result.data[p.first] = p.second
+        result: vector = type(self)(self)
+        for other in others:
+            result.difference_update(other)
         return result
+
+    def difference_update(self, other):
+        if hasattr(other, "__array__"):
+            ind: indices = asindices(other)
+            with nogil:
+                if self.data.size() < ind.data.size():
+                    it = self.data.begin()
+                    while it != self.data.end():
+                        if ind.data.count(dereference(it).first):
+                            it = self.data.erase(it)
+                        else:
+                            postincrement(it)
+                else:
+                    for k in ind.data:
+                        self.data.erase(k)
+        else:
+            for key in other:
+                self.data.erase(<Py_ssize_t> key)
 
     def __matmul__(self, other: vector):
         """Return vector dot product."""

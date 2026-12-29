@@ -58,7 +58,10 @@ def test_sets():
     assert indices([1]) | y == y
     assert x & y == indices([1])
     assert x - y == indices([0])
+    assert indices([0, 1, 2]) - y == indices([0])
+    assert indices([1]) - y == indices()
     assert x ^ y == indices([0, 2])
+    assert indices([1]) ^ y == indices([2])
     assert (indices() ^ x) == x
     assert x.union() == x and x.union() is not x
     assert x.union([1], [2]) == indices([0, 1, 2])

@@ -145,8 +145,11 @@ def test_sets():
     with pytest.warns(DeprecationWarning):
         assert vec.minimum(other).equal(vector({0: 0.0, 1: 0.0, 2: 1.0}))
     assert (vec ^ other).equal(vector({0: 1.0, 3: 1.0}))
+    assert (vector([1]) ^ other).equal(vector({2: 2.0, 3: 1.0}))
     assert (vector() ^ vec).equal(vec)
     assert vec.difference(other, ()).equal(vector({0: 1.0}))
+    assert vector([0, 1]).difference(other).equal(vector([0]))
+    assert vec.difference([1]).equal(vector({0: 1.0, 2: 1.0}))
 
     vec |= other
     assert vec.equal(vector({0: 1.0, 1: 1.0, 2: 2.0, 3: 1.0}))
