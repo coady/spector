@@ -48,7 +48,7 @@ def asiarray(keys):
 
 
 cdef indices asindices(keys):
-    return keys if isinstance(keys, indices) else indices(keys, len(keys))
+    return keys if isinstance(keys, indices) else indices(keys)
 
 
 def arggroupby(const Py_ssize_t[:] keys):
@@ -80,8 +80,7 @@ cdef class indices:
     """
     data: unordered_set[Py_ssize_t]
 
-    def __init__(self, keys=(), length_hint=0):
-        self.resize(length_hint)
+    def __init__(self, keys=()):
         self.update(keys)
 
     def __repr__(self):
@@ -151,6 +150,7 @@ cdef class indices:
 
     cdef fromarray(self, const Py_ssize_t[:] keys):
         with nogil:
+            self.resize(keys.shape[0])
             for i in range(keys.shape[0]):
                 self.data.insert(keys[i])
 
@@ -169,6 +169,7 @@ cdef class indices:
         elif hasattr(other, "__array__"):
             self.fromarray(asiarray(other))
         else:
+            self.resize(operator.length_hint(other))
             for key in other:
                 self.data.insert(key)
 
@@ -197,14 +198,14 @@ cdef class indices:
                 result = (<indices> other).select(asiarray(result), 1)
             else:
                 result = asindices(result).select(asiarray(other), 1)
-        return type(self)(result, len(result))
+        return type(self)(result)
 
     def difference(self, *others) -> Self:
         """Return the difference of sets as a new set."""
         result = np.asarray(self)
         for other in sorted(others, key=operator.length_hint, reverse=True):
             result = asindices(other).select(result, 0)
-        return type(self)(result, len(result))
+        return type(self)(result)
 
     def __ior__(self, other: indices):
         with nogil:
@@ -252,8 +253,10 @@ cdef class indices:
                     it = self.data.erase(it)
 
     cdef indices filter(self, other: indices, count: size_t):
-        result: indices = type(self)(length_hint=not count and max(0, len(self) - len(other)))
+        result: indices = type(self)()
         with nogil:
+            if not count:
+                result.resize(max(0, self.data.size() - other.data.size()))
             for k in self.data:
                 if other.data.count(k) == count:
                     result.data.insert(k)
@@ -302,8 +305,7 @@ cdef class indices:
     @classmethod
     def fromdense(cls, values) -> Self:
         """Return indices from a dense array representation."""
-        keys, = np.nonzero(values)
-        return cls(keys, len(keys))
+        return cls(*np.nonzero(values))
 
     def todense(self, minlength=0, dtype=np.bool_) -> np.ndarray:
         """Return a dense array representation of indices."""
@@ -321,8 +323,7 @@ cdef class vector:
     """
     data: unordered_map[Py_ssize_t, double]
 
-    def __init__(self, keys=(), values=1.0, length_hint=0):
-        self.resize(length_hint)
+    def __init__(self, keys=(), values=1.0):
         self.update(keys, values)
 
     def __repr__(self):
@@ -450,8 +451,10 @@ cdef class vector:
 
     cdef fromarrays(self, const Py_ssize_t[:] keys, const double[:] values):
         with nogil:
-            for i in range(min(keys.shape[0], values.shape[0])):
-                self.data[keys[i]] += values[i]
+            size: size_t = min(keys.shape[0], values.shape[0])
+            self.resize(size)
+            for i in range(size):
+                self.data[keys[i]] = values[i]
 
     cdef fromindices(self, ind: indices, value: double):
         with nogil:
@@ -469,9 +472,11 @@ cdef class vector:
             values = np.asarray(values, np.double)
             self.fromarrays(asiarray(keys), values.repeat(values.ndim or len(keys)))
         elif isinstance(keys, Mapping):
+            self.resize(operator.length_hint(keys))
             for key in keys:
                 self.data[key] += keys[key]
         else:
+            self.resize(operator.length_hint(keys))
             for key in keys:
                 self.data[key] += values
 
@@ -494,8 +499,7 @@ cdef class vector:
         if inputs[0] is self and kwargs.get("out") is None:
             match method:
                 case "__call__":
-                    keys, values = self.map(ufunc, *inputs[1:], **kwargs)
-                    return type(self)(keys, values, len(self))
+                    return type(self)(*self.map(ufunc, *inputs[1:], **kwargs))
                 case "reduce":
                     return float(ufunc.reduce(np.asarray(self), *inputs[1:], **kwargs))
         return NotImplemented
@@ -645,8 +649,9 @@ cdef class vector:
     def difference(self, *others) -> Self:
         """Provisional set difference; return vector without keys."""
         other: indices = indices().union(*others)
-        result: vector = type(self)(length_hint=max(0, len(self) - len(other)))
+        result: vector = type(self)()
         with nogil:
+            result.resize(max(0, self.data.size() - other.data.size()))
             for p in self.data:
                 if not other.data.count(p.first):
                     result.data[p.first] = p.second
@@ -689,7 +694,7 @@ cdef class vector:
         """Return vector from a dense array representation."""
         values = np.asarray(values, np.double)
         keys, = np.nonzero(values)
-        return cls(keys, values[keys], len(keys))
+        return cls(keys, values[keys])
 
     def todense(self, minlength=0, dtype=float) -> np.ndarray:
         """Return a dense array representation of vector."""
