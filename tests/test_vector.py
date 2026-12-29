@@ -113,6 +113,7 @@ def test_math():
     assert (1 / (vec + 1)).equal(vector(range(3), 0.5))
 
     assert (vec + vector([2, 3], 2.0)).equal(vector({0: 1.0, 1: 1.0, 2: 3.0, 3: 2.0}))
+    assert (vector([2], 2.0) + vec).equal(vector({0: 1.0, 1: 1.0, 2: 3.0}))
     other = vector([2, 3], 2.0)
     assert (vec * other).equal(vector({2: 2.0}))
     assert (other * vec).equal(vector({2: 2.0}))
@@ -136,6 +137,7 @@ def test_sets():
     vec = vector(range(3))
     other = vector({1: 0.0, 2: 2.0, 3: 1.0})
     assert (vec | other).equal(vector({0: 1.0, 1: 1.0, 2: 2.0, 3: 1.0}))
+    assert (vector([1]) | other).equal(vector({1: 1.0, 2: 2.0, 3: 1.0}))
     assert (vec & other).equal(vector({1: 0.0, 2: 1.0}))
     assert not vec & vector()
     with pytest.warns(DeprecationWarning):
@@ -154,6 +156,13 @@ def test_sets():
     assert vec.equal(vector({1: 0.0}))
     vec &= vector({2: 1.0})
     assert not vec
+
+    z = vector([1])
+    z |= vector([1, 2])
+    assert z.equal(vector([1, 2]))
+    z = vector([1])
+    z ^= vector([1, 2])
+    assert z.equal(vector([2]))
 
 
 def test_reduce():

@@ -208,23 +208,31 @@ cdef class indices:
 
     def __ior__(self, other: indices):
         with nogil:
-            if self.data.empty():
-                self.data = other.data
+            if other.data.size() >= self.data.size() * 2:
+                data = other.data
+                for k in self.data:
+                    data.insert(k)
+                self.data.swap(data)
             else:
-                self.resize(other.data.size())
                 for k in other.data:
                     self.data.insert(k)
         return self
 
     def __or__(self, other: indices):
+        if len(self) < len(other):
+            return type(self)(other).__ior__(self)
         return type(self)(self).__ior__(other)
 
     def __ixor__(self, other: indices):
         with nogil:
-            if self.data.empty():
-                self.data = other.data
+            if other.data.size() >= self.data.size() * 2:
+                data = other.data
+                for k in self.data:
+                    pair = data.insert(k)
+                    if not pair.second:
+                        data.erase(pair.first)
+                self.data.swap(data)
             else:
-                self.resize(other.data.size())
                 for k in other.data:
                     pair = self.data.insert(k)
                     if not pair.second:
@@ -509,10 +517,15 @@ cdef class vector:
 
     cdef ior(self, vector other, double (*op)(double, double) noexcept nogil):
         with nogil:
-            if self.data.empty():
-                self.data = other.data
+            if other.data.size() >= self.data.size() * 2:
+                data = other.data
+                for p in self.data:
+                    pair = data.insert(p)
+                    if not pair.second:
+                        it = pair.first
+                        dereference(it).second = op(p.second, dereference(it).second)
+                self.data.swap(data)
             else:
-                self.resize(other.data.size())
                 for p in other.data:
                     pair = self.data.insert(p)
                     if not pair.second:
@@ -527,6 +540,8 @@ cdef class vector:
         return self
 
     def __add__(self, value):
+        if isinstance(value, vector) and len(self) < len(value):
+            return type(self)(value).__iadd__(self)
         return type(self)(self).__iadd__(value)
 
     cdef rmap(self, double left, double (*op)(double, double) noexcept nogil):
@@ -593,6 +608,8 @@ cdef class vector:
         return self
 
     def __or__(self, other: vector):
+        if len(self) < len(other):
+            return type(self)(other).__ior__(self)
         return type(self)(self).__ior__(other)
 
     def __iand__(self, other: vector):
@@ -608,10 +625,14 @@ cdef class vector:
 
     def __ixor__(self, other: vector):
         with nogil:
-            if self.data.empty():
-                self.data = other.data
+            if other.data.size() >= self.data.size() * 2:
+                data = other.data
+                for p in self.data:
+                    pair = data.insert(p)
+                    if not pair.second:
+                        data.erase(pair.first)
+                self.data.swap(data)
             else:
-                self.resize(other.data.size())
                 for p in other.data:
                     pair = self.data.insert(p)
                     if not pair.second:

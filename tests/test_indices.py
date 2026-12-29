@@ -55,6 +55,7 @@ def test_cmp():
 def test_sets():
     x, y = indices([0, 1]), indices([1, 2])
     assert x | y == indices([0, 1, 2])
+    assert indices([1]) | y == y
     assert x & y == indices([1])
     assert x - y == indices([0])
     assert x ^ y == indices([0, 2])
@@ -83,6 +84,13 @@ def test_sets():
     assert z == indices([1])
     z -= y
     assert not z
+
+    z = indices([1])
+    z |= indices([1, 2])
+    assert z == indices([1, 2])
+    z = indices([1])
+    z ^= indices([1, 2])
+    assert z == indices([2])
 
 
 def test_dense():

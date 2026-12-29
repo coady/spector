@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 * Python >=3.12 required
 * Ufuncs return vectors
-* Mapping scalars optimized
+* Mapping scalars and unions optimized
 
 ### Removed
 * `keys` and `values`
