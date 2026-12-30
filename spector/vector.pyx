@@ -180,13 +180,13 @@ cdef class indices:
             result.update(other)
         return result
 
-    cdef select(self, const Py_ssize_t[:] keys, size_t count):
+    cdef select(self, const Py_ssize_t[:] keys):
         result = np.empty(keys.size, np.intp)
         arr: Py_ssize_t[:] = result
         i: Py_ssize_t = 0
         with nogil:
             for j in range(keys.shape[0]):
-                if self.data.count(keys[j]) == count:
+                if self.data.count(keys[j]):
                     arr[postincrement(i)] = keys[j]
         return result[:i]
 
@@ -195,9 +195,9 @@ cdef class indices:
         result, *others = sorted((self,) + others, key=operator.length_hint)
         for other in others:
             if isinstance(other, indices):
-                result = (<indices> other).select(asiarray(result), 1)
+                result = (<indices> other).select(asiarray(result))
             else:
-                result = asindices(result).select(asiarray(other), 1)
+                result = asindices(result).select(asiarray(other))
         return type(self)(result)
 
     def difference(self, *others) -> Self:
@@ -263,10 +263,8 @@ cdef class indices:
 
     cdef indices filter(self, other: indices, count: size_t):
         result: indices = type(self)()
-        size: size_t = max(0, len(self) - len(other))
         with nogil:
-            if not count:
-                result.resize(size)
+            result.resize(self.data.size())
             for k in self.data:
                 if other.data.count(k) == count:
                     result.data.insert(k)
@@ -293,6 +291,8 @@ cdef class indices:
         return self
 
     def __sub__(self, other: indices):
+        if len(self) >= len(other) * 2:
+            return type(self)(self).__isub__(other)
         return self.filter(other, 0)
 
     def __matmul__(self, other: indices):
@@ -499,6 +499,15 @@ cdef class vector:
                 postincrement(it)
         return result
 
+    @cython.boundscheck(True)
+    cdef overwrite(self, const double[:] values):
+        i: Py_ssize_t = 0
+        with nogil:
+            it = self.data.begin()
+            while it != self.data.end():
+                dereference(it).second = values[postincrement(i)]
+                postincrement(it)
+
     def __neg__(self):
         return self.umap(fneg)
 
@@ -509,7 +518,10 @@ cdef class vector:
         if inputs[0] is self and kwargs.get("out") is None:
             match method:
                 case "__call__":
-                    return type(self)(*self.map(ufunc, *inputs[1:], **kwargs))
+                    result: vector = type(self)(self)
+                    _, values = result.map(ufunc, *inputs[1:], **kwargs)
+                    result.overwrite(np.asarray(values, np.double))
+                    return result
                 case "reduce":
                     return float(ufunc.reduce(np.asarray(self), *inputs[1:], **kwargs))
         return NotImplemented
@@ -602,6 +614,7 @@ cdef class vector:
     cdef vector and_(self, vector other, double (*op)(double, double) noexcept nogil):
         result: vector = type(self)()
         with nogil:
+            result.resize(min(self.data.size(), other.data.size()))
             for p in self.data:
                 it = other.data.find(p.first)
                 if it != other.data.end():

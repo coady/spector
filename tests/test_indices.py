@@ -79,6 +79,7 @@ def test_sets():
     assert z is x and z == indices([0, 1, 2])
     z -= y
     assert z is x and z == indices([0])
+    assert z - indices() == z
 
     z = indices([0, 1, 2])
     z &= indices([0, 1])
